@@ -1,53 +1,54 @@
 name: الحزب الراتب اليومي
 
+# GitHub يصنع البطاقتين ويرفعهما إلى الإصدار «daily»، وMake ينشرهما في الصفحتين.
+# المغرب على توقيت غرينيتش (UTC+0) منذ 20 شتنبر 2026، فالساعات هنا هي ساعات المغرب.
 on:
   schedule:
-    # المغرب على توقيت غرينيتش (UTC+0) منذ 20 شتنبر 2026، فالساعات هنا هي ساعات المغرب
-    - cron: "40 20 * * *"   # 20:40
-    - cron: "55 20 * * *"   # محاولة ثانية، لا تعيد نشر ما نُشر
-    - cron: "35 22 * * *"   # 22:35: اليوم الثلاثون بعد بلاغ الهلال
+    - cron: "40 20 * * *"   # 20:40: بطاقتا ورد الغد (Make ينشر 21:10)
+    - cron: "55 20 * * *"   # محاولة ثانية إن تأخرت الأولى
+    - cron: "35 22 * * *"   # 22:35: حزب الشهر لليوم الثلاثين بعد بلاغ الهلال (Make ينشر 22:50)
   workflow_dispatch:
     inputs:
       date:
         description: "يوم الورد YYYY-MM-DD (فارغ: ورد الليلة)"
         required: false
-      post:
-        description: "انشر في الفيسبوك"
-        type: boolean
-        default: false
 
-concurrency: daily-post
+concurrency: daily-cards
 
 permissions:
   contents: write
 
 jobs:
-  post:
+  cards:
     runs-on: ubuntu-latest
     timeout-minutes: 10
+    env:
+      GH_TOKEN: ${{ github.token }}
+      MOROCCO_UTC_OFFSET: "0"
     steps:
       - uses: actions/checkout@v4
-      - run: pip install requests
-      - name: البطاقة والنشر
-        env:
-          FB_TOKEN_SHEIKH: ${{ secrets.FB_TOKEN_SHEIKH }}
-          FB_TOKEN_MONTH: ${{ secrets.FB_TOKEN_MONTH }}
-          MOROCCO_UTC_OFFSET: "0"
+      - name: البطاقتان
         run: |
-          args=""
-          if [ -n "${{ inputs.date }}" ]; then args="--date ${{ inputs.date }}"; fi
-          if [ "${{ github.event_name }}" = "schedule" ] || [ "${{ inputs.post }}" = "true" ]; then args="$args --post"; fi
-          python bot.py $args
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with:
-          name: cards
-          path: out/*.png
-          if-no-files-found: ignore
-      - name: حفظ ما نُشر
-        if: always()
+          if [ -n "${{ inputs.date }}" ]; then python bot.py --date "${{ inputs.date }}"; else python bot.py --live; fi
+      - name: الرفع إلى الإصدار daily
         run: |
-          git config user.name "hizb-bot"
-          git config user.email "366328698+ayoubelfarinfo-collab@users.noreply.github.com"
-          git add state/posted.json
-          git diff --cached --quiet || (git commit -m "نشر $(date -u +%F)" && git push)
+          gh release view daily >/dev/null 2>&1 || gh release create daily --title "البطاقات اليومية" --notes "بطاقات الحزب الراتب، تتجدد كل ليلة."
+          D=$(basename "$(ls out/*-sheikh.txt | head -1)" -sheikh.txt)
+          late=false
+          if [ "$(date -u +%H)" -ge 22 ] && [ -z "${{ inputs.date }}" ]; then late=true; fi
+          if $late; then
+            # بعد 22:30 لا يُرفع إلا حزب الشهر الذي كان ينتظر البلاغ، باسم -late
+            old=$(gh release download daily -p "$D-month.txt" -O - 2>/dev/null || true)
+            if [ "$old" = "SKIP" ] && [ "$(cat out/$D-month.txt)" != "SKIP" ]; then
+              cp "out/$D-month.txt" "out/$D-month-late.txt"
+              gh release upload daily "out/$D-month.png" "out/$D-month.txt" "out/$D-month-late.txt" --clobber
+            else
+              echo "لا شيء ينتظر"
+            fi
+          else
+            gh release upload daily out/$D-*.txt $(ls out/$D-*.png) --clobber
+          fi
+          # نُبقي الأيام الأربعة الأخيرة فقط
+          keep=$(for i in 0 1 2 3; do date -u -d "$D -$i day" +%F; done | paste -sd'|')
+          gh release view daily --json assets --jq '.assets[].name' | grep -Ev "^($keep)-" | while read -r f; do gh release delete-asset daily "$f" -y; done
+          gh release view daily --json assets --jq '.assets[].name'

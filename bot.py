@@ -185,6 +185,7 @@ def main():
     ap.add_argument("--post", action="store_true", help="انشر في الفيسبوك")
     ap.add_argument("--out", default=str(ROOT / "out"))
     ap.add_argument("--calendar", help="ملف تقويم بدل /hijri (للتجربة)")
+    ap.add_argument("--live", action="store_true", help="تشغيل الجدول: ينتظر اليوم الثلاثون بلاغ الهلال حتى 22:30")
     a = ap.parse_args()
 
     d = dt.date.fromisoformat(a.date) if a.date else wird_day(dt.datetime.now(dt.timezone.utc))
@@ -195,23 +196,24 @@ def main():
     # ليلة التاسع والعشرين: قد يُعلن الشهر الجديد بعد المغرب. لا يُنشر اليوم الثلاثون قبل 22:30
     # حتى يصل البلاغ إلى /hijri؛ فإن لم يصل فالشهر ثلاثون يوماً
     now_local = dt.datetime.now(MOROCCO)
-    wait30 = a.post and not a.date and h and h["day"] == 30 and now_local.date() < d and \
+    wait30 = (a.post or a.live) and not a.date and h and h["day"] == 30 and now_local.date() < d and \
         (now_local.hour, now_local.minute) < (22, 30)
     out = Path(a.out); out.mkdir(parents=True, exist_ok=True)
     state = json.loads(STATE.read_text("utf-8")) if STATE.exists() else {}
     failed = False
 
     for page in (["sheikh", "month"] if a.page == "both" else [a.page]):
-        if page == "month" and wait30:
-            print("month: اليوم الثلاثون ينتظر بلاغ الهلال حتى 22:30")
-            continue
-        slots = readings(page, d, h)
+        slots = None if page == "month" and wait30 else readings(page, d, h)
         if not slots:
-            print(f"{page}: لا نشر، الشهر الهجري لم يُؤكَّد بعد ليوم {d}")
+            # ملف SKIP: Make يقرؤه فلا ينشر شيئاً لهذه الصفحة
+            (out / f"{d}-{page}.txt").write_text("SKIP", "utf-8")
+            print(f"{page}: لا نشر ليوم {d}: " + ("اليوم الثلاثون ينتظر بلاغ الهلال حتى 22:30" if wait30
+                                                   else "الشهر الهجري لم يُؤكَّد بعد"))
             continue
         img = out / f"{d}-{page}.png"
         render(card_html(page, d, h, slots), img)
         text = caption(page, d, h, slots)
+        (out / f"{d}-{page}.txt").write_text(text, "utf-8")
         print(f"{page}: {img.name}\n{text}\n")
         if not a.post:
             continue
