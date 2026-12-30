@@ -196,8 +196,10 @@ def main():
     # ليلة التاسع والعشرين: قد يُعلن الشهر الجديد بعد المغرب. لا يُنشر اليوم الثلاثون قبل 22:30
     # حتى يصل البلاغ إلى /hijri؛ فإن لم يصل فالشهر ثلاثون يوماً
     now_local = dt.datetime.now(MOROCCO)
-    wait30 = (a.post or a.live) and not a.date and h and h["day"] == 30 and now_local.date() < d and \
-        (now_local.hour, now_local.minute) < (22, 30)
+    # إن قال البلاغ «تعذرت الرؤية» فالشهر الموالي مسجَّل بعد غد، واليوم الثلاثون مؤكَّد: لا انتظار
+    next_known = any(dt.date.fromisoformat(v["start"]) > d for v in cal.get("months", {}).values())
+    wait30 = (a.post or a.live) and not a.date and h and h["day"] == 30 and not next_known and \
+        now_local.date() < d and (now_local.hour, now_local.minute) < (22, 30)
     out = Path(a.out); out.mkdir(parents=True, exist_ok=True)
     state = json.loads(STATE.read_text("utf-8")) if STATE.exists() else {}
     failed = False
