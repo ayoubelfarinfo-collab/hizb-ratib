@@ -51,10 +51,12 @@ def hijri_of(cal: dict, d: dt.date):
         if d < start:
             continue
         day = (d - start).days + 1
-        if day > 30:
-            return None
         y, m = map(int, keys[i].split("-"))
-        return dict(y=y, m=m, day=day, confirmed=cal["months"][keys[i]].get("confirmed", True) is not False)
+        confirmed = cal["months"][keys[i]].get("confirmed", True) is not False
+        while day > 30:  # لا يزيد الشهر على ثلاثين: بعده يبدأ الشهر الموالي بلا حاجة إلى بلاغ
+            day -= 30
+            y, m = (y + 1, 1) if m == 12 else (y, m + 1)
+        return dict(y=y, m=m, day=day, confirmed=confirmed)
     return None
 
 
@@ -183,15 +185,16 @@ def main():
     # ليلة التاسع والعشرين: قد يُعلن الشهر الجديد بعد المغرب. لا يُنشر اليوم الثلاثون قبل 22:30
     # حتى يصل البلاغ إلى /hijri؛ فإن لم يصل فالشهر ثلاثون يوماً
     now_local = dt.datetime.now(MOROCCO)
-    if a.post and not a.date and h and h["day"] == 30 and now_local.date() < d and \
-            (now_local.hour, now_local.minute) < (22, 30):
-        print("اليوم الثلاثون ينتظر بلاغ الهلال حتى 22:30")
-        return
+    wait30 = a.post and not a.date and h and h["day"] == 30 and now_local.date() < d and \
+        (now_local.hour, now_local.minute) < (22, 30)
     out = Path(a.out); out.mkdir(parents=True, exist_ok=True)
     state = json.loads(STATE.read_text("utf-8")) if STATE.exists() else {}
     failed = False
 
     for page in (["sheikh", "month"] if a.page == "both" else [a.page]):
+        if page == "month" and wait30:
+            print("month: اليوم الثلاثون ينتظر بلاغ الهلال حتى 22:30")
+            continue
         slots = readings(page, d, h)
         if not slots:
             print(f"{page}: لا نشر، الشهر الهجري لم يُؤكَّد بعد ليوم {d}")
