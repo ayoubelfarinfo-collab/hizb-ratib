@@ -1,17 +1,22 @@
 name: الحزب الراتب اليومي
 
-# GitHub يصنع البطاقتين ويرفعهما إلى الإصدار «daily»، وMake ينشرهما في الصفحتين.
+# يصنع البطاقتين وينشر كل واحدة في صفحتها بتوكنها (FB_TOKEN_SHEIKH و FB_TOKEN_MONTH)،
+# ويرفعهما أيضاً إلى الإصدار «daily» للمراجعة. لا يُعاد نشر يوم نُشر (state/posted.json).
 # المغرب على توقيت غرينيتش (UTC+0) منذ 20 شتنبر 2026، فالساعات هنا هي ساعات المغرب.
 on:
   schedule:
-    - cron: "40 20 * * *"   # 20:40: بطاقتا ورد الغد (Make ينشر 21:10)
+    - cron: "40 20 * * *"   # 20:40: ورد الغد
     - cron: "55 20 * * *"   # محاولة ثانية إن تأخرت الأولى
-    - cron: "35 22 * * *"   # 22:35: حزب الشهر لليوم الثلاثين بعد بلاغ الهلال (Make ينشر 22:50)
+    - cron: "35 22 * * *"   # 22:35: حزب الشهر لليوم الثلاثين بعد بلاغ الهلال
   workflow_dispatch:
     inputs:
       date:
         description: "يوم الورد YYYY-MM-DD (فارغ: ورد الليلة)"
         required: false
+      post:
+        description: "انشر في الفيسبوك"
+        type: boolean
+        default: false
 
 concurrency: daily-cards
 
@@ -25,12 +30,26 @@ jobs:
     env:
       GH_TOKEN: ${{ github.token }}
       MOROCCO_UTC_OFFSET: "0"
+      FB_TOKEN_SHEIKH: ${{ secrets.FB_TOKEN_SHEIKH }}
+      FB_TOKEN_MONTH: ${{ secrets.FB_TOKEN_MONTH }}
     steps:
       - uses: actions/checkout@v4
-      - name: البطاقتان
+      - run: pip install requests
+      - name: البطاقتان والنشر
         run: |
-          if [ -n "${{ inputs.date }}" ]; then python bot.py --date "${{ inputs.date }}"; else python bot.py --live; fi
+          args="--live"
+          if [ -n "${{ inputs.date }}" ]; then args="--date ${{ inputs.date }}"; fi
+          if [ "${{ github.event_name }}" = "schedule" ] || [ "${{ inputs.post }}" = "true" ]; then args="$args --post"; fi
+          python bot.py $args
+      - name: حفظ ما نُشر
+        if: always()
+        run: |
+          git config user.name "hizb-bot"
+          git config user.email "366328698+ayoubelfarinfo-collab@users.noreply.github.com"
+          git add state/posted.json 2>/dev/null || true
+          git diff --cached --quiet || (git commit -m "نشر $(date -u +%F)" && git push)
       - name: الرفع إلى الإصدار daily
+        if: always()
         run: |
           gh release view daily >/dev/null 2>&1 || gh release create daily --title "البطاقات اليومية" --notes "بطاقات الحزب الراتب، تتجدد كل ليلة."
           D=$(basename "$(ls out/*-sheikh.txt | head -1)" -sheikh.txt)
