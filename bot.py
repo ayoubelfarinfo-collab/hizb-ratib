@@ -16,7 +16,9 @@ ASSETS = ROOT / "assets"
 STATE = ROOT / "state" / "posted.json"
 HIJRI_URL = os.environ.get("HIJRI_URL", "https://souss-audio-api.belfarnow-info.workers.dev/hijri")
 FONTS = Path(os.environ.get("FONTS_DIR", ROOT / "fonts"))
-MOROCCO = dt.timezone(dt.timedelta(hours=1))
+# المغرب على توقيت غرينيتش طول السنة منذ 20 شتنبر 2026 (المرسوم 2.26.530)، رمضان كذلك.
+# إن تغيّر التوقيت يوماً، يكفي تغيير MOROCCO_UTC_OFFSET في الـ workflow.
+MOROCCO = dt.timezone(dt.timedelta(hours=float(os.environ.get("MOROCCO_UTC_OFFSET", "0"))))
 ANCHOR = dt.date(2026, 3, 21)
 
 AR_DAYS = ["الإثنين", "الثلاثاء", "الأربعاء", "الخميس", "الجمعة", "السبت", "الأحد"]

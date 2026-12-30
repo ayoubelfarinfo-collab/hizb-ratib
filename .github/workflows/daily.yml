@@ -2,9 +2,10 @@ name: الحزب الراتب اليومي
 
 on:
   schedule:
-    - cron: "40 19 * * *"   # 20:40 بالمغرب
-    - cron: "55 19 * * *"   # محاولة ثانية، لا تعيد نشر ما نُشر
-    - cron: "35 21 * * *"   # 22:35: اليوم الثلاثون بعد بلاغ الهلال
+    # المغرب على توقيت غرينيتش (UTC+0) منذ 20 شتنبر 2026، فالساعات هنا هي ساعات المغرب
+    - cron: "40 20 * * *"   # 20:40
+    - cron: "55 20 * * *"   # محاولة ثانية، لا تعيد نشر ما نُشر
+    - cron: "35 22 * * *"   # 22:35: اليوم الثلاثون بعد بلاغ الهلال
   workflow_dispatch:
     inputs:
       date:
@@ -33,6 +34,7 @@ jobs:
           FB_TOKEN_SHEIKH: ${{ secrets.FB_TOKEN_SHEIKH }}
           FB_PAGE_ID_MONTH: ${{ secrets.FB_PAGE_ID_MONTH }}
           FB_TOKEN_MONTH: ${{ secrets.FB_TOKEN_MONTH }}
+          MOROCCO_UTC_OFFSET: "0"
         run: |
           args=""
           if [ -n "${{ inputs.date }}" ]; then args="--date ${{ inputs.date }}"; fi
