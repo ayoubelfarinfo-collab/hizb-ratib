@@ -159,15 +159,23 @@ def caption(page: str, d: dt.date, h, slots) -> str:
 
 # ---------- النشر ----------
 
-def post_photo(page_id: str, token: str, img: Path, text: str) -> str:
+GRAPH = "https://graph.facebook.com/v27.0"  # أحدث نسخة (4 نونبر 2026)، حسب سجل تغييرات Meta
+PAGE_NAMES = {"sheikh": "الشيخ", "month": "الشهر"}  # كلمة لا بد أن تكون في اسم الصفحة
+
+
+def post_photo(page: str, token: str, img: Path, text: str) -> str:
     import requests  # على الخادم وحده
-    r = requests.post(f"https://graph.facebook.com/v21.0/{page_id}/photos",
-                      data={"caption": text, "access_token": token},
+    me = requests.get(f"{GRAPH}/me", params={"fields": "id,name", "access_token": token}, timeout=60).json()
+    if "id" not in me:
+        raise RuntimeError(f"التوكن لا يعمل: {me.get('error', {}).get('message', me)}")
+    if PAGE_NAMES[page] not in me.get("name", ""):
+        raise RuntimeError(f"توكن {page} يخص صفحة أخرى: «{me.get('name')}»، فلم يُنشر شيء")
+    r = requests.post(f"{GRAPH}/{me['id']}/photos", data={"caption": text, "access_token": token},
                       files={"source": (img.name, img.read_bytes(), "image/png")}, timeout=120)
     body = r.json()
     if r.status_code != 200 or "id" not in body:
         raise RuntimeError(f"فيسبوك رفض المنشور: {body.get('error', {}).get('message', r.text[:300])}")
-    return body.get("post_id", body["id"])
+    return f"{me['name']}: {body.get('post_id', body['id'])}"
 
 
 def main():
@@ -210,12 +218,12 @@ def main():
         if state.get(page) == str(d):
             print(f"{page}: نُشر من قبل ليوم {d}")
             continue
-        page_id, token = os.environ.get(f"FB_PAGE_ID_{page.upper()}"), os.environ.get(f"FB_TOKEN_{page.upper()}")
-        if not page_id or not token:
+        token = os.environ.get(f"FB_TOKEN_{page.upper()}")
+        if not token:
             print(f"{page}: لا توكن، صُنعت البطاقة ولم تُنشر")
             continue
         try:
-            print(f"{page}: نُشر {post_photo(page_id, token, img, text)}")
+            print(f"{page}: نُشر {post_photo(page, token, img, text)}")
             state[page] = str(d)
         except Exception as e:  # الصفحة الأخرى تُنشر ولو فشلت هذه
             print(f"{page}: {e}", file=sys.stderr)
