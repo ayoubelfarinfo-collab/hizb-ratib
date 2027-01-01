@@ -34,6 +34,7 @@ PALETTES = {
     "sheikh": dict(canvas="#F4F8FC", surface="#FBFCFE", border="#C5D8E8", text="#142639", soft="#4E7FA6",
                    brand="#4E7FA6", strong="#1F3B57", on="#F4F8FC", frame="#7AA0BF"),
 }
+TITLES = {"month": "الحزب الراتب المسمى حزب الشهر القمري", "sheikh": "الحزب الراتب المسمى حزب الشيخ"}
 PAGE_TAGS = {"month": "#حزب_الشهر #الحزب_الراتب", "sheikh": "#حزب_الشيخ #الحزب_الراتب"}
 
 
@@ -114,7 +115,7 @@ def card_html(page: str, d: dt.date, h, slots) -> str:
     secs = ""
     for morning, it in zip((True, False), slots):
         grad = "linear-gradient(90deg,#C98A1A,#E0A93A)" if morning else "linear-gradient(90deg,#3B4A8C,#5A6AB0)"
-        title = "الحزب الراتب — " + ("الصباح" if morning else "المساء")
+        title = "حزب الصباح" if morning else "حزب المساء"
         secs += (f'<div class=sec><div class=chip style="background:{grad}">{SUN if morning else MOON}<span>{title}</span></div>'
                  f'<div class=hz>{label(it)}</div><div class=pan><img src="{image_of(it).as_uri()}"></div></div>')
     bold, medium = (FONTS / "IBMPlexSansArabic-Bold.ttf").as_uri(), (FONTS / "IBMPlexSansArabic-Medium.ttf").as_uri()
@@ -123,15 +124,17 @@ def card_html(page: str, d: dt.date, h, slots) -> str:
 @font-face{{font-family:Plex;src:url({medium});font-weight:500}}
 html,body{{margin:0;width:1080px;height:1350px;overflow:hidden}}
 body{{background:{v['canvas']};font-family:Plex;color:{v['text']}}}
-.band{{position:absolute;top:0;left:0;right:0;height:150px;background:linear-gradient(180deg,{v['brand']},{v['strong']});border-radius:0 0 46px 46px}}
-.date{{position:absolute;top:0;left:0;right:0;height:150px;line-height:140px;text-align:center;font-weight:700;font-size:40px;color:{v['on']};white-space:nowrap}}
-.card{{position:absolute;top:150px;left:34px;right:34px;bottom:34px;border:2px solid {v['border']};border-top:none;border-radius:0 0 36px 36px;padding-top:10px;display:flex;flex-direction:column;align-items:center;justify-content:space-evenly;padding-bottom:16px;box-sizing:border-box}}
+.band{{position:absolute;top:0;left:0;right:0;height:230px;background:linear-gradient(180deg,{v['brand']},{v['strong']});border-radius:0 0 46px 46px}}
+.head{{position:absolute;top:0;left:0;right:0;height:230px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;padding-bottom:10px;box-sizing:border-box;color:{v['on']};white-space:nowrap}}
+.title{{font-weight:700;font-size:58px;line-height:1.25}}
+.date{{font-weight:500;font-size:34px;opacity:.92}}
+.card{{position:absolute;top:230px;left:34px;right:34px;bottom:34px;border:2px solid {v['border']};border-top:none;border-radius:0 0 36px 36px;padding-top:10px;display:flex;flex-direction:column;align-items:center;justify-content:space-evenly;padding-bottom:16px;box-sizing:border-box}}
 .sec{{width:940px;display:flex;flex-direction:column;align-items:center}}
 .chip{{display:flex;align-items:center;gap:14px;font-weight:700;font-size:44px;color:#fff;padding:6px 34px 10px 40px;border-radius:44px}}
 .hz{{font-weight:500;font-size:30px;color:{v['soft']};margin:6px 0 12px}}
 .pan{{background:{v['surface']};padding:14px;border-radius:18px;border:2px solid {v['frame']};box-shadow:0 6px 18px rgba(0,0,0,.10)}}
-.pan img{{width:900px;max-height:390px;object-fit:contain;display:block;margin:auto;border-radius:8px}}
-</style></head><body><div class=band></div><div class=date>{date_line(d, h)}</div><div class=card>{secs}</div></body></html>"""
+.pan img{{width:900px;max-height:350px;object-fit:contain;display:block;margin:auto;border-radius:8px}}
+</style></head><body><div class=band></div><div class=head><div class=title>{TITLES[page]}</div><div class=date>{date_line(d, h)}</div></div><div class=card>{secs}</div></body></html>"""
 
 
 def chrome() -> str:
@@ -154,7 +157,7 @@ def render(html: str, out: Path):
 
 
 def caption(page: str, d: dt.date, h, slots) -> str:
-    return (f"{date_line(d, h)}\n\nالحزب الراتب\nالصباح: {label(slots[0])}\nالمساء: {label(slots[1])}\n\n{PAGE_TAGS[page]}")
+    return (f"{TITLES[page]}\n{date_line(d, h)}\n\nالصباح: {label(slots[0])}\nالمساء: {label(slots[1])}\n\n{PAGE_TAGS[page]}")
 
 
 # ---------- النشر ----------
