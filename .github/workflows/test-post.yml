@@ -36,9 +36,11 @@ jobs:
               if os.environ["MODE"] == "schedule":
                   print(page, bot.post_photo(page, t, Path("assets/hizb/01.jpg"), "تجربة", at))
                   continue
-              for pid in [x.strip() for x in os.environ["IDS"].split(",") if x.strip().startswith(me["id"] + "_")]:
-                  if os.environ["MODE"] == "delete":
+              if os.environ["MODE"] == "check":
+                  print(page, requests.get(f"{G}/{me['id']}/published_posts", params={"limit": 2,
+                        "fields": "message,is_published,privacy,status_type,created_time,permalink_url", "access_token": t}).json())
+                  continue
+              for pid in [x.strip() for x in os.environ["IDS"].split(",") if x.strip()]:
+                  owner = requests.get(f"{G}/{pid}", params={"fields": "from", "access_token": t}).json().get("from", {}).get("id")
+                  if owner == me["id"]:  # لا يُمسح إلا ما نشرته هذه الصفحة
                       print(page, "delete", pid, requests.delete(f"{G}/{pid}", params={"access_token": t}).json())
-                  else:
-                      print(page, requests.get(f"{G}/{pid}", params={"fields": "is_published,privacy,status_type,created_time,permalink_url",
-                                                                     "access_token": t}).json())
