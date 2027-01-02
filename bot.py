@@ -41,9 +41,19 @@ PAGE_TAGS = {"month": "#حزب_الشهر #الحزب_الراتب", "sheikh": "
 # ---------- الأيام ----------
 
 def wird_day(now: dt.datetime) -> dt.date:
-    """يوم الورد بتوقيت المغرب: من الثامنة ليلاً يُحضَّر ورد الغد (يتبدل الورد في التاسعة)."""
+    """يوم الورد بتوقيت المغرب: من السابعة مساءً يُحضَّر ورد الغد (يُنشر 20:40، ويتبدل الورد في التاسعة)."""
     local = now.astimezone(MOROCCO)
-    return local.date() + dt.timedelta(days=1 if local.hour >= 20 else 0)
+    return local.date() + dt.timedelta(days=1 if local.hour >= 19 else 0)
+
+
+POST_AT = (20, 40)  # ساعة نشر ورد الغد بتوقيت المغرب
+
+
+def publish_time(now: dt.datetime, d: dt.date):
+    """وقت النشر المبرمج (20:40 عشية يوم الورد)، أو None للنشر حالاً.
+    فيسبوك يقبل البرمجة من 10 دقائق فما فوق، فإن تأخر التشغيل كثيراً نُشر حالاً."""
+    at = dt.datetime.combine(d - dt.timedelta(days=1), dt.time(*POST_AT), MOROCCO)
+    return at if at - now >= dt.timedelta(minutes=11) else None
 
 
 def hijri_of(cal: dict, d: dt.date):
@@ -166,19 +176,23 @@ GRAPH = "https://graph.facebook.com/v27.0"  # أحدث نسخة (4 نونبر 20
 PAGE_NAMES = {"sheikh": "الشيخ", "month": "الشهر"}  # كلمة لا بد أن تكون في اسم الصفحة
 
 
-def post_photo(page: str, token: str, img: Path, text: str) -> str:
+def post_photo(page: str, token: str, img: Path, text: str, at: dt.datetime | None = None) -> str:
     import requests  # على الخادم وحده
     me = requests.get(f"{GRAPH}/me", params={"fields": "id,name", "access_token": token}, timeout=60).json()
     if "id" not in me:
         raise RuntimeError(f"التوكن لا يعمل: {me.get('error', {}).get('message', me)}")
     if PAGE_NAMES[page] not in me.get("name", ""):
         raise RuntimeError(f"توكن {page} يخص صفحة أخرى: «{me.get('name')}»، فلم يُنشر شيء")
-    r = requests.post(f"{GRAPH}/{me['id']}/photos", data={"caption": text, "access_token": token},
+    data = {"caption": text, "access_token": token}
+    if at:  # فيسبوك ينشره وحده في وقته بالضبط
+        data.update(published="false", scheduled_publish_time=str(int(at.timestamp())))
+    r = requests.post(f"{GRAPH}/{me['id']}/photos", data=data,
                       files={"source": (img.name, img.read_bytes(), "image/png")}, timeout=120)
     body = r.json()
     if r.status_code != 200 or "id" not in body:
         raise RuntimeError(f"فيسبوك رفض المنشور: {body.get('error', {}).get('message', r.text[:300])}")
-    return f"{me['name']}: {body.get('post_id', body['id'])}"
+    when = f" (مبرمج {at.astimezone(MOROCCO):%Y-%m-%d %H:%M})" if at else ""
+    return f"{me['name']}: {body.get('post_id', body['id'])}{when}"
 
 
 def main():
@@ -230,7 +244,8 @@ def main():
             print(f"{page}: لا توكن، صُنعت البطاقة ولم تُنشر")
             continue
         try:
-            print(f"{page}: نُشر {post_photo(page, token, img, text)}")
+            at = None if a.date else publish_time(now_local, d)
+            print(f"{page}: نُشر {post_photo(page, token, img, text, at)}")
             state[page] = str(d)
         except Exception as e:  # الصفحة الأخرى تُنشر ولو فشلت هذه
             print(f"{page}: {e}", file=sys.stderr)

@@ -1,0 +1,43 @@
+name: منشور تجريبي مبرمج (مؤقت)
+
+# schedule: يبرمج صورة «تجربة» بعد 15 دقيقة بدالة البوت نفسها. check/delete: أرقام المنشورات.
+on:
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: "schedule أو check أو delete"
+        default: schedule
+      ids:
+        description: "أرقام المنشورات (لـ check و delete)"
+        required: false
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      FB_TOKEN_SHEIKH: ${{ secrets.FB_TOKEN_SHEIKH }}
+      FB_TOKEN_MONTH: ${{ secrets.FB_TOKEN_MONTH }}
+      MODE: ${{ inputs.mode }}
+      IDS: ${{ inputs.ids }}
+    steps:
+      - uses: actions/checkout@v4
+      - run: pip install requests
+      - shell: python
+        run: |
+          import os, datetime as dt, requests, bot
+          from pathlib import Path
+          G = bot.GRAPH
+          at = dt.datetime.now(bot.MOROCCO) + dt.timedelta(minutes=15)
+          for page in ("sheikh", "month"):
+              t = os.environ[f"FB_TOKEN_{page.upper()}"]
+              me = requests.get(f"{G}/me", params={"fields": "id", "access_token": t}).json()
+              if os.environ["MODE"] == "schedule":
+                  print(page, bot.post_photo(page, t, Path("assets/hizb/01.jpg"), "تجربة", at))
+                  continue
+              for pid in [x.strip() for x in os.environ["IDS"].split(",") if x.strip().startswith(me["id"] + "_")]:
+                  if os.environ["MODE"] == "delete":
+                      print(page, "delete", pid, requests.delete(f"{G}/{pid}", params={"access_token": t}).json())
+                  else:
+                      print(page, requests.get(f"{G}/{pid}", params={"fields": "is_published,privacy,status_type,created_time,permalink_url",
+                                                                     "access_token": t}).json())
